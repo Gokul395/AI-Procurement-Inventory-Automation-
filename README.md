@@ -165,6 +165,23 @@ Tested using synthetic GRN records across three purchase orders.
 
 **Overall observed validation result: PASS.**
 
+### 3. Automated Low Stock Alert Test
+
+Tested using the synthetic inventory dataset containing 60 inventory records.
+
+- Retrieved 60 inventory records from Google Sheets.
+- Compared `Available_Stock` against `Reorder_Level`.
+- Identified a low-stock item when available stock was less than or equal to its reorder level.
+- Tested using item `G26-0023` (SS316 HEX NUT M12).
+- Available stock: 2 units.
+- Reorder level: 3 units.
+- Successfully filtered the qualifying inventory record.
+- Aggregated the low-stock item details.
+- Successfully generated and sent an automated Gmail notification.
+- Verified that the received email contained the correct item code, description, available stock and reorder level.
+
+**Overall test result: PASS.**
+
 ### 3. Inventory Monitoring and Low Stock Alerts
 Testing of inventory balance calculations, reorder-level monitoring and automated low-stock notifications.
 
