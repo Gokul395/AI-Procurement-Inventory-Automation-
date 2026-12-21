@@ -93,3 +93,30 @@ flowchart TD
     G -.-> H
 
 ```
+
+## Dataset and Data Structure
+
+The project uses a synthetic manufacturing procurement dataset designed to demonstrate end-to-end procurement and inventory automation.
+
+The dataset includes:
+
+- Purchase Order Register
+- Purchase Order Line Items
+- Goods Received Note Register
+- GRN Line Items
+- Supplier Master
+- Inventory Master
+
+### Key Inventory Metrics
+
+- Opening Stock
+- Total Purchase Order Quantity
+- Accepted Received Quantity
+- Issued Quantity
+- Available Stock
+- Outstanding Purchase Quantity
+- Reorder Level
+- Stock Status
+- Inventory Value
+
+**Note:** All demonstration transactions and supplier records are synthetic and are not actual company transaction data.
