@@ -181,8 +181,3 @@ Tested using the synthetic inventory dataset containing 60 inventory records.
 - Verified that the received email contained the correct item code, description, available stock and reorder level.
 
 **Overall test result: PASS.**
-
-### 3. Inventory Monitoring and Low Stock Alerts
-Testing of inventory balance calculations, reorder-level monitoring and automated low-stock notifications.
-
-Detailed test cases and results will be documented for each workflow using synthetic procurement data.
