@@ -38,3 +38,32 @@ Traditional procurement and goods receipt processes often involve manual documen
 - Physical receipt and accepted quantity tracking.
 - Automated inventory updates.
 - Outstanding purchase quantity calculations.
+
+## Workflow Architecture
+
+The project consists of three n8n automation workflows:
+
+### 1. AI Purchase Order Extraction
+- Accepts purchase order PDF documents.
+- Extracts supplier details, PO information and line items using OCR and AI.
+- Structures and records extracted procurement data in Google Sheets.
+
+### 2. AI GRN Extraction
+- Accepts GRN PDF documents through an n8n form.
+- Extracts document details and receipt quantities using OCR and AI.
+- Detects duplicate GRNs and validates supplier and quantity information against purchase orders.
+- Updates GRN registers and inventory records using accepted quantities.
+
+### 3. Automated Low Stock Alert
+- Monitors inventory balances against predefined reorder levels.
+- Identifies materials requiring replenishment.
+- Triggers automated low-stock notifications to support timely purchasing decisions.
+
+## Key Validation Controls
+
+- Duplicate document detection.
+- Supplier and purchase order matching.
+- Ordered versus received quantity validation.
+- Accepted quantity versus physical receipt validation.
+- Cumulative receipt and outstanding quantity calculations.
+- Inventory reorder-level monitoring.
