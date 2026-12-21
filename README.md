@@ -67,3 +67,29 @@ The project consists of three n8n automation workflows:
 - Accepted quantity versus physical receipt validation.
 - Cumulative receipt and outstanding quantity calculations.
 - Inventory reorder-level monitoring.
+
+## System Architecture
+
+```mermaid
+
+flowchart TD
+    subgraph PO["Workflow 1: AI Purchase Order Extraction"]
+        A[Purchase Order PDF] --> B[OCR and AI Extraction]
+        B --> C[PO Register]
+    end
+
+    subgraph GRN["Workflow 2: AI GRN Extraction"]
+        D[GRN PDF] --> E[OCR and AI Extraction]
+        E --> F[Duplicate Detection and Validation]
+        F --> G[GRN Registers]
+    end
+
+    subgraph INV["Workflow 3: Automated Low Stock Alert"]
+        H[Inventory Master] --> I[Stock Level Monitoring]
+        I --> J[Low Stock Alert]
+    end
+
+    C -.-> F
+    G -.-> H
+
+```
