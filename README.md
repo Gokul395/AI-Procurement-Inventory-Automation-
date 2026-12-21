@@ -21,11 +21,12 @@ Traditional procurement and goods receipt processes often involve manual documen
 
 | Technology | Purpose |
 |---|---|
-| n8n | Workflow automation and integration |
-| OCR.space | Extracting text from GRN PDF documents |
-| OpenAI | AI-powered document data extraction |
-| JavaScript | Data validation and quantity calculations |
+| n8n | Workflow automation |
+| OCR.space | PO and GRN document text extraction |
+| OpenAI | AI-powered document extraction |
+| JavaScript | Data validation and calculations |
 | Google Sheets | Procurement and inventory data management |
+| Gmail | Automated low-stock email notifications |
 
 ## Key Features
 
