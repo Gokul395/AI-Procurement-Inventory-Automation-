@@ -19,3 +19,22 @@ Traditional procurement and goods receipt processes often involve manual documen
 - Track physical receipts, accepted quantities and pending quantities.
 - Automatically update inventory records using accepted quantities.
 - Improve procurement data accuracy and inventory visibility.
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| n8n | Workflow automation and integration |
+| OCR.space | Extracting text from GRN PDF documents |
+| OpenAI | AI-powered document data extraction |
+| JavaScript | Data validation and quantity calculations |
+| Google Sheets | Procurement and inventory data management |
+
+## Key Features
+
+- Automated GRN document processing.
+- AI-based structured data extraction.
+- Duplicate GRN detection.
+- Supplier and PO quantity validation.
+- Physical receipt and accepted quantity tracking.
+- Automated inventory updates.
+- Outstanding purchase quantity calculations.
