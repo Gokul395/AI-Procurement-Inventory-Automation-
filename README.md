@@ -135,16 +135,18 @@ The dataset includes:
 
 ## Testing and Results
 
-### 1. Purchase Order Validation Test
+### 1. Purchase Order Extraction and Validation Test
 
-Tested using a synthetic purchase order (GAM/PO/26-27/0028).
+Tested using a synthetic purchase order: `GAM/PO/26-27/0028`.
 
-- Successfully extracted supplier details and four PO line items.
+- Successfully extracted supplier information and four purchase order line items.
 - All four line-item amount calculations passed.
 - Calculated subtotal matched the extracted subtotal of ₹51,951.70.
 - GST reconciliation passed at ₹9,351.31.
 - Grand total validation passed at ₹61,303.01.
-- Overall validation result: PASS.
+- Successfully stored the purchase order in `PO_Register`.
+- Successfully stored all four line items in `PO_Line_Items`.
+- Overall validation result: **PASS**.
 
 ### 2. Goods Received Note Processing
 Testing of GRN extraction, duplicate detection, PO matching, receipt validation and inventory updates using accepted quantities.
