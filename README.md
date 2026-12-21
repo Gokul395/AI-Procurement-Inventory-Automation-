@@ -148,8 +148,22 @@ Tested using a synthetic purchase order: `GAM/PO/26-27/0028`.
 - Successfully stored all four line items in `PO_Line_Items`.
 - Overall validation result: **PASS**.
 
-### 2. Goods Received Note Processing
-Testing of GRN extraction, duplicate detection, PO matching, receipt validation and inventory updates using accepted quantities.
+### 2. Goods Receipt Note (GRN) Extraction and Validation Test
+
+Tested using synthetic GRN records across three purchase orders.
+
+- Successfully processed three GRNs containing seven line-item records.
+- Extracted GRN, supplier, purchase order and item information.
+- Validated ordered quantities against received quantities.
+- Tracked previous and current receipts separately.
+- Calculated cumulative received and pending quantities.
+- Supported partial receipt scenarios.
+- Recorded accepted quantities separately from physical received quantities.
+- Successfully populated `GRN_Register` and `GRN_Line_Items`.
+- All seven line-item validation statuses passed.
+- Delivery performance tracking was marked as `NOT TRACKED`.
+
+**Overall observed validation result: PASS.**
 
 ### 3. Inventory Monitoring and Low Stock Alerts
 Testing of inventory balance calculations, reorder-level monitoring and automated low-stock notifications.
