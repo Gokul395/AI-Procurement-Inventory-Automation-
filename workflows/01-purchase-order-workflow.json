@@ -1,0 +1,604 @@
+{
+  "name": "AI Purchase Order Extraction",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Gamco Purchase Order Upload",
+        "formDescription": "Upload a Gamco purchase order PDF for automated extraction.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Purchase Order PDF",
+              "fieldType": "file",
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "b7fae1a0-4b28-4cc0-91a0-6aca94634064",
+      "name": "Upload Purchase Order"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ocr.space/parse/image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "REPLACE_WITH_YOUR_OCR_SPACE_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "Purchase_Order_PDF"
+            },
+            {
+              "name": "language",
+              "value": "eng"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        96,
+        0
+      ],
+      "id": "b0039eab-ffb8-47c5-be16-da2249cdd7ef",
+      "name": "Extract PO Text – OCR.space"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.ParsedResults[0].ParsedText }}",
+        "schemaType": "manual",
+        "inputSchema": "\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"po_number\": {\n      \"type\": \"string\",\n      \"description\": \"Complete purchase order number.\"\n    },\n    \"supplier_id\": {\n      \"type\": \"string\",\n      \"description\": \"Supplier ID printed on the purchase order.\"\n    },\n    \"supplier_name\": {\n      \"type\": \"string\",\n      \"description\": \"Full supplier or vendor name.\"\n    },\n    \"po_date\": {\n      \"type\": \"string\",\n      \"description\": \"Purchase order date in DD/MM/YYYY format.\"\n    },\n    \"vendor_code\": {\n      \"type\": \"string\",\n      \"description\": \"Vendor code printed on the purchase order.\"\n    },\n    \"delivery_date\": {\n      \"type\": \"string\",\n      \"description\": \"Scheduled delivery date in DD/MM/YYYY format.\"\n    },\n    \"line_items\": {\n      \"type\": \"array\",\n      \"description\": \"All individual items listed in the purchase order.\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"item_code\": {\n            \"type\": \"string\",\n            \"description\": \"Item or material code.\"\n          },\n          \"description\": {\n            \"type\": \"string\",\n            \"description\": \"Full item description.\"\n          },\n          \"quantity\": {\n            \"type\": \"number\",\n            \"description\": \"Ordered quantity.\"\n          },\n          \"unit\": {\n            \"type\": \"string\",\n            \"description\": \"Unit of measurement.\"\n          },\n          \"unit_rate\": {\n            \"type\": \"number\",\n            \"description\": \"Price per unit.\"\n          },\n          \"line_amount\": {\n            \"type\": \"number\",\n            \"description\": \"Total amount for this line before tax.\"\n          }\n        },\n        \"required\": [\n          \"description\",\n          \"quantity\",\n          \"unit_rate\",\n          \"line_amount\"\n        ]\n      }\n    },\n    \"subtotal\": {\n      \"type\": \"number\",\n      \"description\": \"Total value before GST.\"\n    },\n    \"gst_amount\": {\n  \"type\": [\"number\", \"null\"],\n  \"description\": \"Total GST amount for the purchase order. Return 0 if the document explicitly states GST is zero, NIL, nil, or not applicable. Return the actual numeric GST amount if GST is charged. Return null only if GST information is genuinely absent or unclear. Do not assume GST is zero merely because it is not included in the grand total.\"\n}, \n    \"gst_status\": {\n  \"type\": \"string\",\n  \"enum\": [\n    \"ZERO\",\n    \"APPLICABLE_EXTRA\",\n    \"SPECIFIED\",\n    \"NOT_STATED\"\n  ],\n  \"description\": \"GST condition printed on the purchase order. ZERO if explicitly zero or NIL. APPLICABLE_EXTRA if GST is stated as extra or extra as applicable. SPECIFIED if a definite GST amount or rate is provided. NOT_STATED if no GST information is present.\"\n}, \n    \"grand_total\": {\n      \"type\": \"number\",\n      \"description\": \"Final purchase order amount including GST.\"\n    }\n  },\n  \"required\": [\n  \"po_number\",\n  \"supplier_name\",\n  \"line_items\",\n  \"subtotal\",\n  \"gst_amount\",\n  \"grand_total\"\n]\n}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        0
+      ],
+      "id": "86ab5f64-c53a-4708-9a3b-5ea719be504c",
+      "name": "PO Data – AI Extraction"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-6.1-terra"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        256,
+        208
+      ],
+      "id": "3924d091-4eeb-49a8-8b0c-98d5633ce07e",
+      "name": "OpenAI – PO Extraction Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const po = item.json.output;\n  const lineItems = po.line_items || [];\n\n  // Validate individual line amounts\n  const lineChecks = lineItems.map(line => {\n    const expected = Number(line.quantity) * Number(line.unit_rate);\n    const actual = Number(line.line_amount);\n\n    return {\n      description: line.description,\n      expected_amount: expected,\n      extracted_amount: actual,\n      passed: Math.abs(expected - actual) < 0.01\n    };\n  });\n\n  // Calculate subtotal\n  const calculatedSubtotal = lineItems.reduce(\n    (sum, line) => sum + Number(line.line_amount || 0),\n    0\n  );\n\n  const extractedSubtotal = Number(po.subtotal);\n\n  // GST details\n  const gstStatus = po.gst_status;\n  const gstAvailable =\n    po.gst_amount !== undefined &&\n    po.gst_amount !== null &&\n    po.gst_amount !== \"\";\n\n  const gst = gstAvailable ? Number(po.gst_amount) : null;\n\n  // Grand total validation\n  let grandTotalCheck = null;\n\n  if (gstStatus === \"ZERO\" && gstAvailable) {\n    grandTotalCheck =\n      Math.abs(extractedSubtotal + gst - Number(po.grand_total)) < 0.01;\n  } else if (gstStatus === \"SPECIFIED\" && gstAvailable) {\n    grandTotalCheck =\n      Math.abs(extractedSubtotal + gst - Number(po.grand_total)) < 0.01;\n  } else if (gstStatus === \"APPLICABLE_EXTRA\" || gstStatus === \"NOT_STATED\") {\n    grandTotalCheck = null;\n  }\n\n  // Subtotal validation\n  const subtotalCheck =\n    Math.abs(calculatedSubtotal - extractedSubtotal) < 0.01;\n\n  const allLinesPassed = lineChecks.every(line => line.passed);\n\n  // Overall status\n  const overallStatus =\n    allLinesPassed &&\n    subtotalCheck &&\n    grandTotalCheck === true\n      ? \"PASS\"\n      : \"REVIEW\";\n\n  return {\n    json: {\n      ...po,\n      validation: {\n        line_checks: lineChecks,\n        calculated_subtotal: calculatedSubtotal,\n        subtotal_check: subtotalCheck,\n        gst_available: gstAvailable,\n        grand_total_check: grandTotalCheck,\n        overall_status: overallStatus\n      }\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "da01ed78-a66d-4d06-a5f5-218fe2827bc4",
+      "name": "Parse and Structure PO Data"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "PO_Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "PO_Number",
+              "lookupValue": "={{ $json.po_number }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        0
+      ],
+      "id": "51ee6406-715a-40fb-a9cd-94770c8be5ff",
+      "name": "Check Duplicate PO",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "1235400c-b270-40cb-bbc8-d1d912e47121",
+              "leftValue": "={{ $json.row_number }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "5d3064b8-218d-4cb7-8561-416f4499b144",
+      "name": "PO Duplicate Check"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "PO_Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PO_Number": "={{ $('Parse and Structure PO Data').item.json.po_number }}",
+            "Supplier_ID": "={{ $('Parse and Structure PO Data').item.json.supplier_id }}",
+            "Supplier_Name": "={{ $('Parse and Structure PO Data').item.json.supplier_name }}",
+            "PO_Date": "={{ $('Parse and Structure PO Data').item.json.po_date }}",
+            "Vendor_Code": "={{ $('Parse and Structure PO Data').item.json.vendor_code }}",
+            "Delivery_Date": "={{ $('Parse and Structure PO Data').item.json.delivery_date }}",
+            "Subtotal": "={{ $('Parse and Structure PO Data').item.json.subtotal }}",
+            "GST": "={{ $('Parse and Structure PO Data').item.json.gst_amount }}",
+            "Grand_Total": "={{ $('Parse and Structure PO Data').item.json.grand_total }}",
+            "Validation_Status": "={{ $('Parse and Structure PO Data').item.json.validation.overall_status }}",
+            "GST_Status": "={{ $('Parse and Structure PO Data').item.json.gst_status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "PO_Number",
+              "displayName": "PO_Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Supplier_ID",
+              "displayName": "Supplier_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Supplier_Name",
+              "displayName": "Supplier_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PO_Date",
+              "displayName": "PO_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Vendor_Code",
+              "displayName": "Vendor_Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Delivery_Date",
+              "displayName": "Delivery_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Subtotal",
+              "displayName": "Subtotal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "GST",
+              "displayName": "GST",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Grand_Total",
+              "displayName": "Grand_Total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Validation_Status",
+              "displayName": "Validation_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "GST_Status",
+              "displayName": "GST_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "1019dd70-3982-4045-9839-90b81a739d8b",
+      "name": "Append PO Register"
+    },
+    {
+      "parameters": {
+        "jsCode": "const po = $('Parse and Structure PO Data').first().json;\n\nreturn po.line_items.map(item => {\n  const calculatedAmount = Math.round(\n    Number(item.quantity) * Number(item.unit_rate) * 100\n  ) / 100;\n\n  return {\n    json: {\n      PO_Number: po.po_number,\n      Supplier_ID: po.supplier_id,\n      Supplier_Name: po.supplier_name,\n      Item_Code: item.item_code,\n      Description: item.description,\n      Quantity: item.quantity,\n      Unit: item.unit,\n      Unit_Rate: item.unit_rate,\n      Line_Amount: item.line_amount,\n      Line_Validation:\n        calculatedAmount === Number(item.line_amount)\n          ? \"PASS\"\n          : \"CHECK\"\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        224
+      ],
+      "id": "0b8f24a7-ee8a-4c90-9124-f15e595bb333",
+      "name": "Process PO Line Items"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1293373788,
+          "mode": "list",
+          "cachedResultName": "PO_Line_Items",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "PO_Number",
+              "displayName": "PO_Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Supplier_ID",
+              "displayName": "Supplier_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Supplier_Name",
+              "displayName": "Supplier_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Item_Code",
+              "displayName": "Item_Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Quantity",
+              "displayName": "Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Unit",
+              "displayName": "Unit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Unit_Rate",
+              "displayName": "Unit_Rate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Line_Amount",
+              "displayName": "Line_Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Line_Validation",
+              "displayName": "Line_Validation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        224
+      ],
+      "id": "795de61b-eb0e-4a41-93d3-c62bc1ff7c14",
+      "name": "Append PO Line Items"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Upload Purchase Order": {
+      "main": [
+        [
+          {
+            "node": "Extract PO Text – OCR.space",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PO Text – OCR.space": {
+      "main": [
+        [
+          {
+            "node": "PO Data – AI Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PO Data – AI Extraction": {
+      "main": [
+        [
+          {
+            "node": "Parse and Structure PO Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI – PO Extraction Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "PO Data – AI Extraction",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Structure PO Data": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate PO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate PO": {
+      "main": [
+        [
+          {
+            "node": "PO Duplicate Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PO Duplicate Check": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Append PO Register",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Process PO Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process PO Line Items": {
+      "main": [
+        [
+          {
+            "node": "Append PO Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "246fb28e-2365-4fb1-86cb-faf208b76ac2",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
