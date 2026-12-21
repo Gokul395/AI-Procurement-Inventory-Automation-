@@ -46,9 +46,17 @@ Traditional procurement and goods receipt processes often involve manual documen
 The project consists of three n8n automation workflows:
 
 ### 1. AI Purchase Order Extraction
-- Accepts purchase order PDF documents.
+
+Automates purchase order PDF processing using OCR, OpenAI and n8n.
+
+- Accepts PO PDF documents through an upload form.
 - Extracts supplier details, PO information and line items using OCR and AI.
-- Structures and records extracted procurement data in Google Sheets.
+- Structures extracted procurement data using JavaScript.
+- Checks existing PO records to identify duplicate submissions.
+- Validates line amounts, subtotal and grand total calculations.
+- Assigns PASS or REVIEW status based on validation results.
+- Separately processes PO header information and line items.
+- Stores purchase order data in Google Sheets.
 
 ### 2. AI GRN Extraction
 - Accepts GRN PDF documents through an n8n form.
