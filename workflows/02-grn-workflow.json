@@ -1,0 +1,802 @@
+{
+  "name": "AI GRN Extraction",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload GRN PDF",
+        "formDescription": "Upload a Goods Receipt Note (GRN) PDF for automatic data extraction and purchase order validation.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Upload GRN PDF",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f2b9b9f0-a72f-4e85-859b-7565b38cfa51",
+      "name": "UPLOAD GRN",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -496,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ocr.space/parse/image",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "K8492442341686288957"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "Upload_GRN_PDF"
+            },
+            {
+              "name": "isTable",
+              "value": "true"
+            },
+            {
+              "name": "OCREngine",
+              "value": "2"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6427f196-9ee9-477e-a3c9-a5da60ee7c19",
+      "name": "Extract GRN Text – OCR.space.",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -288,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst parsed = input.ParsedResults?.[0];\nconst text = parsed?.ParsedText || \"\";\n\nif (!parsed || !text.trim()) {\n  throw new Error(\"OCR ParsedText not found.\");\n}\n\nfunction extract(pattern) {\n  const m = text.match(pattern);\n  return m ? m[1].trim() : null;\n}\n\nfunction toIsoDate(value) {\n  if (!value) return null;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return value;\n  const months = { january:1, february:2, march:3, april:4, may:5, june:6, july:7, august:8, september:9, october:10, november:11, december:12 };\n  const m = value.match(/(\\d{1,2})\\s+([A-Za-z]+)\\s+(\\d{4})/);\n  if (!m) return value;\n  const mon = months[m[2].toLowerCase()];\n  if (!mon) return value;\n  return m[3] + \"-\" + String(mon).padStart(2, \"0\") + \"-\" + String(m[1]).padStart(2, \"0\");\n}\n\nfunction toNumber(value) {\n  if (value === null || value === undefined || value === \"\") return null;\n  const n = Number(String(value).replace(/,/g, \"\").trim());\n  return Number.isFinite(n) ? n : null;\n}\n\n// 1. Header (read from OCR text, tolerant of tab / colon separators)\nconst grnNumber = extract(/(GAM\\/GRN\\/[A-Za-z0-9\\-\\/]+)/i) || extract(/GRN Number:?\\s*([^\\t\\r\\n]+)/i);\nconst grnDate = toIsoDate(extract(/GRN Date:?\\s*([^\\t\\r\\n]+)/i));\nconst poNumber = extract(/PO Number:?\\s*([^\\t\\r\\n]+)/i);\nconst supplierId = extract(/Supplier ID:?\\s*([A-Za-z0-9\\-]+)/i);\nconst supplierName = extract(/Supplier Name\\t+([^\\t\\r\\n]+)/i);\nconst receivedBy = extract(/Received By\\t+([^\\t\\r\\n]+)/i);\n\n// 2. Line items: rows of tab-separated columns starting with an item code\n// Columns: Item Code | Description | PO Qty | Physical Received | Accepted Qty | UOM\nconst itemCodePattern = /^(?:G26-\\d{4}|\\d{7}-\\d{4})$/i;\nconst lineItems = [];\n\nfor (const rawLine of text.split(/\\r?\\n/)) {\n  const cols = rawLine.split(\"\\t\").map(c => c.trim()).filter(c => c !== \"\");\n  if (cols.length < 5) continue;\n  if (!itemCodePattern.test(cols[0].replace(/\\s/g, \"\"))) continue;\n\n  const ordered = toNumber(cols[2]);\n  const received = toNumber(cols[3]);\n  const accepted = toNumber(cols[4]);\n  const uom = cols[5] || null;\n\n  lineItems.push({\n    item_code: cols[0].replace(/\\s/g, \"\"),\n    description: cols[1],\n    ordered_quantity: ordered,\n    // Historical quantity is retrieved from Google Sheets later.\n    previously_received: null,\n    current_received: received,\n    accepted_quantity: accepted,\n    rejected_quantity: received !== null && accepted !== null ? received - accepted : null,\n    uom: uom,\n    extraction_status: ordered !== null && received !== null && accepted !== null ? \"VALID\" : \"REVIEW\"\n  });\n}\n\nif (lineItems.length === 0) {\n  throw new Error(\"No valid GRN item rows detected.\");\n}\n\nreturn [{\n  json: {\n    grn_number: grnNumber,\n    grn_date: grnDate,\n    po_number: poNumber,\n    supplier_id: supplierId,\n    supplier_name: supplierName,\n    received_by: receivedBy,\n    line_items: lineItems,\n    detected_line_count: lineItems.length,\n    overall_extraction_status: lineItems.every(i => i.extraction_status === \"VALID\") ? \"VALID\" : \"REVIEW\"\n  }\n}];\n"
+      },
+      "id": "8c1fb173-bcf8-4f4a-b766-a2dabfc8e63c",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "text": "={{ JSON.stringify($json) }}",
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "\n{\n  \"grn_number\": \"GAM/GRN/26-27/0002\",\n  \"grn_date\": \"2026-07-21\",\n  \"po_number\": \"GAM/PO/26-27/0002\",\n  \"supplier_id\": \"S0508\",\n  \"supplier_name\": \"ORBIT FABRICATION MATERIALS\",\n  \"received_by\": \"Ramesh K\",\n  \"line_items\": [\n    {\n      \"item_code\": \"3913678-2110\",\n      \"ordered_quantity\": 17,\n      \"previously_received\": 0,\n      \"current_received\": 7,\n      \"accepted_quantity\": 7,\n      \"receipt_status\": \"PARTIAL\"\n    },\n    {\n      \"item_code\": \"G26-0034\",\n      \"ordered_quantity\": 17,\n      \"previously_received\": 0,\n      \"current_received\": null,\n      \"accepted_quantity\": 8,\n      \"receipt_status\": \"PARTIAL\"\n    },\n    {\n      \"item_code\": \"1002002-1110\",\n      \"ordered_quantity\": 5,\n      \"previously_received\": 0,\n      \"current_received\": 2,\n      \"accepted_quantity\": 1,\n      \"receipt_status\": \"PARTIAL\"\n    }\n  ]\n}\n",
+        "options": {
+          "systemPromptTemplate": "Extract **every line item** present in the GRN document. Do not stop after the first item.\n\n- Return all item codes listed in the document.\n- Extract the ordered quantity, previously received quantity, and current received quantity for each item.\n- Preserve the order in which items appear.\n- Do not omit items because some fields are repeated or similar.\n- Do not invent missing values.\n- The `line_items` array must contain one object for every item listed in the GRN.\n\nExtract accepted_quantity separately from current_received.\nDo not assume that received quantity equals accepted quantity.\nIf accepted_quantity is missing from the document, return null.\nExtract every line item."
+        }
+      },
+      "id": "7d31ec98-fde9-4961-a6f2-bb8f84fcd86a",
+      "name": "GRN Data – AI",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "a4c5dd72-1f88-451b-881f-a7e032e60fad",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        176,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2040757265,
+          "mode": "list",
+          "cachedResultName": "GRN_Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "GRN_Number",
+              "lookupValue": "={{ $('GRN Data – AI').first().json.output.grn_number }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4b22a434-d87b-4a8c-b956-eddad9039a7c",
+      "name": "Get row(s) in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        -320
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "80c4cb0e-d3fd-4af1-aea2-336b9cc7b88e",
+              "leftValue": "={{ $json.GRN_Number || \"\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ab236f07-f911-453e-ac35-a277674493b2",
+      "name": "Duplicate GRN",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        656,
+        -304
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1293373788,
+          "mode": "list",
+          "cachedResultName": "PO_Line_Items",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "PO_Number",
+              "lookupValue": "={{ $('GRN Data – AI').first().json.output.po_number }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "135bd087-3185-48ea-a379-294078a82c0f",
+      "name": "PO_Line_Items",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2040757265,
+          "mode": "list",
+          "cachedResultName": "GRN_Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "PO_Number",
+              "lookupValue": "={{ $('GRN Data – AI').first().json.output.po_number }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c9e68047-99e4-40dc-bdb5-246f1a88c515",
+      "name": "Get Previous Accepted Receipts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1104,
+        -400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst poRows = $('PO_Line_Items').all().map(item => item.json);\n\nconst historicalRows = $('Get Previous Accepted Receipts')\n  .all()\n  .map(item => item.json);\n\nconst grnData = $('GRN Data – AI').first().json.output;\nconst ocrData = $('Code in JavaScript').first().json;\n\nfunction toNumber(value) {\n  if (value === null || value === undefined || value === '') {\n    return null;\n  }\n  const n = Number(value);\n  return Number.isFinite(n) ? n : null;\n}\n\nif (!grnData || !Array.isArray(grnData.line_items)) {\n  throw new Error('GRN AI data or line items missing.');\n}\n\nif (!Array.isArray(ocrData.line_items)) {\n  throw new Error('OCR line items missing.');\n}\n\nconst results = [];\n\nfor (const line of grnData.line_items) {\n  const code = String(line.item_code || '').trim();\n\n  const po = poRows.find(row =>\n    String(row.Item_Code || '').trim() === code\n  );\n\n  const ocr = ocrData.line_items.find(row =>\n    String(row.item_code || '').trim() === code\n  );\n\n  if (!po) {\n    results.push({\n      json: {\n        grn_number: grnData.grn_number,\n        item_code: code,\n        validation_status: 'REVIEW',\n        reason: 'Item not found in PO'\n      }\n    });\n    continue;\n  }\n\n  const poQty = toNumber(po.Quantity);\n  const grnQty = toNumber(line.ordered_quantity);\n  const currentReceived = ocr\n    ? toNumber(ocr.current_received)\n    : null;\n  const accepted = toNumber(line.accepted_quantity);\n\n  const previousRows = historicalRows.filter(row =>\n    String(row.PO_Number || '').trim() ===\n      String(grnData.po_number || '').trim() &&\n    String(row.Item_Code || '').trim() === code &&\n    String(row.GRN_Number || '').trim() !==\n      String(grnData.grn_number || '').trim() &&\n    String(row.GRN_Validation || '').trim() === 'PASS'\n  );\n\n  // Physical quantities received in previous GRNs\n  const previouslyReceived = previousRows.reduce((sum, row) =>\n    sum + (toNumber(row.Current_Received) || 0), 0);\n\n  // Previously accepted quantities, used for a separate stock check\n  const previouslyAccepted = previousRows.reduce((sum, row) =>\n    sum + (toNumber(row.Accepted_Quantity) || 0), 0);\n\n  const totalReceived = currentReceived === null\n    ? null\n    : previouslyReceived + currentReceived;\n\n  const cumulativeAccepted = accepted === null\n    ? null\n    : previouslyAccepted + accepted;\n\n  const pending = totalReceived === null || poQty === null\n    ? null\n    : Math.max(0, poQty - totalReceived);\n\n  const checks = {\n    supplier_match:\n      String(po.Supplier_ID || '').trim() ===\n      String(grnData.supplier_id || '').trim(),\n\n    ordered_quantity_match:\n      poQty !== null && grnQty !== null && poQty === grnQty,\n\n    current_received_available:\n      currentReceived !== null && currentReceived > 0,\n\n    accepted_quantity_available:\n      accepted !== null && accepted >= 0,\n\n    accepted_not_more_than_received:\n      currentReceived !== null &&\n      accepted !== null &&\n      accepted <= currentReceived,\n\n    cumulative_physical_not_more_than_po:\n      totalReceived !== null &&\n      poQty !== null &&\n      totalReceived <= poQty,\n\n    cumulative_accepted_not_more_than_po:\n      cumulativeAccepted !== null &&\n      poQty !== null &&\n      cumulativeAccepted <= poQty\n  };\n\n  const passed = Object.values(checks).every(Boolean);\n\n  results.push({\n    json: {\n      grn_number: grnData.grn_number,\n      grn_date: grnData.grn_date,\n      po_number: grnData.po_number,\n      supplier_id: grnData.supplier_id,\n      supplier_name: grnData.supplier_name,\n      received_by: grnData.received_by || '',\n      item_code: code,\n      item_description: po.Description || '',\n      po_ordered_quantity: poQty,\n      grn_ordered_quantity: grnQty,\n      previously_received: previouslyReceived,\n      current_received: currentReceived,\n      total_received: totalReceived,\n      pending_quantity: pending,\n      accepted_quantity: accepted,\n      cumulative_received: totalReceived,\n      delivery_performance: 'NOT TRACKED',\n      remarks: '',\n      checks,\n      validation_status: passed ? 'PASS' : 'REVIEW'\n    }\n  });\n}\n\nreturn results;\n"
+      },
+      "id": "c4853ba2-7653-4ece-a9a1-2cb021cc02b2",
+      "name": "Validate GRN and Calculate Quantities",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "04978af5-698c-47cf-a301-a76f934369a5",
+              "leftValue": "={{ $json.validation_status }}",
+              "rightValue": "PASS",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "afa11ae8-8b7f-4190-b00b-b3b853eae024",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1440,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2040757265,
+          "mode": "list",
+          "cachedResultName": "GRN_Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "GRN_Number": "={{ $json.grn_number }}",
+            "GRN_Date": "={{ $json.grn_date }}",
+            "PO_Number": "={{ $json.po_number }}",
+            "Item_Code": "={{ $json.item_code }}",
+            "Item_Description": "={{ $json.item_description }}",
+            "Ordered_Quantity": "={{ $json.po_ordered_quantity }}",
+            "Previously_Received": "={{ $json.previously_received }}",
+            "Current_Received": "={{ $json.current_received }}",
+            "Total_Received": "={{ $json.total_received }}",
+            "Pending_Quantity": "={{ $json.pending_quantity }}",
+            "Received_By": "={{ $json.received_by }}",
+            "Remarks": "={{ $json.remarks }}",
+            "GRN_Validation": "={{ $json.validation_status }}",
+            "Delivery_Performance": "={{ $json.delivery_performance }}",
+            "Accepted_Quantity": "={{ $json.accepted_quantity }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "GRN_Number",
+              "displayName": "GRN_Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GRN_Date",
+              "displayName": "GRN_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PO_Number",
+              "displayName": "PO_Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Item_Code",
+              "displayName": "Item_Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Item_Description",
+              "displayName": "Item_Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Ordered_Quantity",
+              "displayName": "Ordered_Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Previously_Received",
+              "displayName": "Previously_Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Current_Received",
+              "displayName": "Current_Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total_Received",
+              "displayName": "Total_Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Pending_Quantity",
+              "displayName": "Pending_Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Received_By",
+              "displayName": "Received_By",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Remarks",
+              "displayName": "Remarks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GRN_Validation",
+              "displayName": "GRN_Validation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Delivery_Performance",
+              "displayName": "Delivery_Performance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Accepted_Quantity",
+              "displayName": "Accepted_Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e0336a51-853a-4018-b031-f0cf5e057ab1",
+      "name": "Append GRN Register",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1584,
+        -624
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 865954159,
+          "mode": "list",
+          "cachedResultName": "GRN_Line_Items",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "GRN_Number": "={{ $json.grn_number }}",
+            "GRN_Date": "={{ $json.grn_date }}",
+            "PO_Number": "={{ $json.po_number }}",
+            "Supplier_ID": "={{ $json.supplier_id }}",
+            "Supplier_Name": "={{ $json.supplier_name }}",
+            "Item_Code": "={{ $json.item_code }}",
+            "PO_Ordered_Quantity": "={{ $json.po_ordered_quantity }}",
+            "GRN_Ordered_Quantity": "={{ $json.grn_ordered_quantity }}",
+            "Previously_Received": "={{ $json.previously_received }}",
+            "Current_Received": "={{ $json.current_received }}",
+            "Cumulative_Received": "={{ $json.cumulative_received }}",
+            "Validation_Status": "={{ $json.validation_status }}",
+            "Accepted_Quantity": "={{ $json.accepted_quantity }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "GRN_Number",
+              "displayName": "GRN_Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GRN_Date",
+              "displayName": "GRN_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PO_Number",
+              "displayName": "PO_Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier_ID",
+              "displayName": "Supplier_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier_Name",
+              "displayName": "Supplier_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Item_Code",
+              "displayName": "Item_Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PO_Ordered_Quantity",
+              "displayName": "PO_Ordered_Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GRN_Ordered_Quantity",
+              "displayName": "GRN_Ordered_Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Previously_Received",
+              "displayName": "Previously_Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Current_Received",
+              "displayName": "Current_Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Cumulative_Received",
+              "displayName": "Cumulative_Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Validation_Status",
+              "displayName": "Validation_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Accepted_Quantity",
+              "displayName": "Accepted_Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "6674ef5b-611f-4451-9f05-f2caf84c45f0",
+      "name": "Append GRN Line Items",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1696,
+        -432
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "UPLOAD GRN": {
+      "main": [
+        [
+          {
+            "node": "Extract GRN Text – OCR.space.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract GRN Text – OCR.space.": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "GRN Data – AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GRN Data – AI": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "GRN Data – AI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Duplicate GRN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate GRN": {
+      "main": [
+        [
+          {
+            "node": "PO_Line_Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PO_Line_Items": {
+      "main": [
+        [
+          {
+            "node": "Get Previous Accepted Receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Previous Accepted Receipts": {
+      "main": [
+        [
+          {
+            "node": "Validate GRN and Calculate Quantities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate GRN and Calculate Quantities": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Append GRN Register",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append GRN Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d2a0e992-6fba-4221-aa0d-990d2e5bf10b",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
