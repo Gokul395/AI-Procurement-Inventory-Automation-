@@ -1,0 +1,212 @@
+{
+  "name": "Automated Low Stock Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "acdf3c97-4d8f-4807-bedf-a5166a280552",
+      "name": "Daily Inventory Monitoring"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GAMCO – AI Procurement Register",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 994836992,
+          "mode": "list",
+          "cachedResultName": "Inventory_Master",
+          "cachedResultUrl": "REPLACE_WITH_YOUR_GOOGLE_SHEET_URL"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "9eb2f7d7-554b-4569-98f4-cffa440247d0",
+      "name": "Fetch Inventory Master"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "36294c2b-e4de-4c60-abd3-fd2771887c34",
+              "leftValue": "={{ $json.Available_Stock }}",
+              "rightValue": "={{ $json.Reorder_Level }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        432,
+        16
+      ],
+      "id": "ba033dcb-5708-4eec-9ba2-4777ee4099f6",
+      "name": "Identify Low Stock Items"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "reorder_items",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        656,
+        16
+      ],
+      "id": "1b9cc87c-3120-4ed6-894c-de2f7f4a5cc1",
+      "name": "Aggregate Low Stock Items"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34005fc6-7e97-411d-9e2c-40dea34bd939",
+              "name": "email_subject",
+              "value": "ALERT – Inventory Reorder Required",
+              "type": "string"
+            },
+            {
+              "id": "7cb941f4-c032-4bca-a0f7-f312f4f121ba",
+              "name": "email_body",
+              "value": "={{\n\"LOW STOCK ALERT \\n\\n\" +\n\"Items requiring replenishment:\\n\\n\" +\n$json.reorder_items.map((item, index) =>\n(index + 1) + \". \" + item.Item_Code +\n\"\\nDescription: \" + item.Item_Description +\n\"\\nAvailable Stock: \" + item.Available_Stock +\n\"\\nReorder Level: \" + item.Reorder_Level\n).join(\"\\n\\n\") +\n\"\\n\\nPlease review and initiate procurement.\"\n}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        16
+      ],
+      "id": "a8a2af95-44c0-4437-9fa4-5fc8480aa924",
+      "name": "Format Reorder Alert"
+    },
+    {
+      "parameters": {
+        "sendTo": "REPLACE_WITH_YOUR_ALERT_RECIPIENT_EMAIL",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1104,
+        16
+      ],
+      "id": "e1463c98-f101-45fb-861e-01492cbc124f",
+      "name": "Send Low Stock Email Alert"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Inventory Monitoring": {
+      "main": [
+        [
+          {
+            "node": "Fetch Inventory Master",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Inventory Master": {
+      "main": [
+        [
+          {
+            "node": "Identify Low Stock Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identify Low Stock Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Low Stock Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Low Stock Items": {
+      "main": [
+        [
+          {
+            "node": "Format Reorder Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Reorder Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Low Stock Email Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ac67b708-d96f-4d33-9f13-08625e413737",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
