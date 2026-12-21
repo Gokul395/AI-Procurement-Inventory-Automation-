@@ -124,3 +124,16 @@ The dataset includes:
 - Inventory Value
 
 **Note:** All demonstration transactions and supplier records are synthetic and are not actual company transaction data.
+
+## Testing and Results
+
+### 1. Purchase Order Extraction and Validation
+Testing of automated PO document extraction, supplier information processing, line-item validation and procurement register updates.
+
+### 2. Goods Received Note Processing
+Testing of GRN extraction, duplicate detection, PO matching, receipt validation and inventory updates using accepted quantities.
+
+### 3. Inventory Monitoring and Low Stock Alerts
+Testing of inventory balance calculations, reorder-level monitoring and automated low-stock notifications.
+
+Detailed test cases and results will be documented for each workflow using synthetic procurement data.
