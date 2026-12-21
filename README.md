@@ -4,9 +4,7 @@ An AI-powered procurement automation project that streamlines Purchase Order (PO
 
 ## Project Overview
 
-This project demonstrates how AI and workflow automation can simplify procurement document processing, improve data validation and maintain accurate inventory records in a manufacturing environment.
-
-The workflow extracts structured information from GRN documents, validates it against purchase order records, detects discrepancies and automatically updates procurement and inventory registers.
+This project demonstrates an integrated AI-powered procurement and inventory management solution built using three n8n automation workflows. It automates purchase order extraction, goods received note processing and low-stock monitoring. The system uses OCR, AI-based data extraction, JavaScript validation and Google Sheets integration to streamline procurement operations, improve data consistency and maintain inventory visibility.
 ## Business Problem
 
 Traditional procurement and goods receipt processes often involve manual document handling, data entry and verification. This can lead to duplicate records, quantity discrepancies, delayed inventory updates and limited visibility of outstanding purchase orders.
@@ -31,6 +29,10 @@ Traditional procurement and goods receipt processes often involve manual documen
 
 ## Key Features
 
+- Automated purchase order PDF data extraction.
+- PO line-item and supplier information processing.
+- Purchase order quantity and financial validation.
+- Automated procurement register updates.
 - Automated GRN document processing.
 - AI-based structured data extraction.
 - Duplicate GRN detection.
@@ -67,6 +69,8 @@ The project consists of three n8n automation workflows:
 - Accepted quantity versus physical receipt validation.
 - Cumulative receipt and outstanding quantity calculations.
 - Inventory reorder-level monitoring.
+- Purchase order line-item amount validation (quantity × unit rate).
+- Subtotal, GST and grand total reconciliation.
 
 ## System Architecture
 
